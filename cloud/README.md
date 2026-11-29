@@ -514,8 +514,9 @@ addresses that serve every Google host. tpa-platform's tpa-api pins the same set
 
 **The trade-off:** when Google rotates IAP's keys and IAP starts signing with a key the pinned copy lacks, every
 sign-in to the website fails (401) until the image is rebuilt with refreshed keys and redeployed. Nothing else breaks:
-it fails closed. Refreshing regularly keeps that window small: for instance whenever tpa-api's pin is refreshed,
-which its own test requires at least every 30 days, and at once if sign-in starts answering 401.
+it fails closed. Refresh it the same day as tpa-platform's and auth-notary's pins, which is whenever tpa-platform's
+uptime alert says Google published a key the pins lack (D-453; there is no 30-day rule any more), and at once if
+sign-in starts answering 401.
 
 **Refreshing** (from a machine that can reach Google; public keys, never a secret):
 
