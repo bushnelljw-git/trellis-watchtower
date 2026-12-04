@@ -83,7 +83,7 @@ RUN set -eu; \
     echo "grafana, grafana-server, grafana-cli: 12.4.14 (3c98af3b), go1.26.10, the official module list but" \
       "go-jose v4.1.6, checked"
 
-# --- curl 8.23.0-r0, zlib 1.4-r0, musl 1.2.6-r3, brotli 1.2.1-r0, openssl 3.5.9-r1 ---------------------------------------------
+# --- curl 8.23.0-r0, zlib 1.4-r0, musl 1.2.6-r3, brotli 1.2.1-r0, openssl 3.5.10-r0 --------------------------------------------
 #
 # curl: tpa-platform's build ef0194fb (2026-10-29, trellis-watchtower f6f79cb, Grafana 12.4.12 on Alpine 3.24.2) was
 # refused with 24 findings in curl (package curl, which also covers libcurl): 2 CRITICAL, 6 HIGH and 16 with no severity
@@ -97,6 +97,11 @@ RUN set -eu; \
 # 3.5.9-r1 (Alpine 3.24 main). The base installs two packages of the origin openssl, libssl3 and libcrypto3 (no openssl
 # binary), so both are raised; until this, they were renewed exceptions in security/scan-exceptions.yaml, which now hold
 # only for watchtower-synthetics' Debian base.
+#
+# openssl 3.5.10-r0 (2026-12-04): Alpine 3.24 main moved on to 3.5.10-r0 (OpenSSL 3.5.10 of 1 December 2026), and its
+# index no longer offers 3.5.9-r1. Alpine's secdb lists CVE-2026-107493 and CVE-2026-124709 as fixed from 3.5.9-r2 and
+# CVE-2026-84786 from 3.5.10-r0, and OpenSSL's 3.5.10 release notes name CVE-2026-35190 too, so this image carries none
+# of the O355 openssl ids either; their exceptions also hold only for watchtower-synthetics' Debian base.
 #
 # zlib 1.4-r0: tpa-platform's build of trellis-watchtower 1bc38361 passed the build, start check and push, then its policy
 # step refused CVE-2026-4738 in zlib (no severity yet, fix available; a missing severity counts as a breach). Alpine 3.24
@@ -139,14 +144,14 @@ ADD --checksum=sha256:1f70ca404818805a6465b615bbfe84ef861488a963d7e630108ebd7fba
     https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcurl-8.23.0-r0.apk /x86_64/libcurl-8.23.0-r0.apk
 ADD --checksum=sha256:64ae89f6e5d318ed5209778232191806ce49644ce9e09540b7d7830a5330d127 \
     https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcurl-8.23.0-r0.apk /aarch64/libcurl-8.23.0-r0.apk
-ADD --checksum=sha256:18c5778cbe52e1991303f8531970b05d4e6e036ea08349322f7422f42a689dc7 \
-    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libssl3-3.5.9-r1.apk /x86_64/libssl3-3.5.9-r1.apk
-ADD --checksum=sha256:4aff30f84e7ac922b026f8b2dd574d91bb3bb01d22767a8a9a0a10c5ef64a44b \
-    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libssl3-3.5.9-r1.apk /aarch64/libssl3-3.5.9-r1.apk
-ADD --checksum=sha256:042026082cc9bc7872d1baa81755c50efa70b05f03b5369fdc5f0a1303009720 \
-    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcrypto3-3.5.9-r1.apk /x86_64/libcrypto3-3.5.9-r1.apk
-ADD --checksum=sha256:58ea027d8bd64fffac7d2106a9034341d6735387298a5e01b551429c73a13c71 \
-    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.9-r1.apk /aarch64/libcrypto3-3.5.9-r1.apk
+ADD --checksum=sha256:f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4 \
+    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libssl3-3.5.10-r0.apk /x86_64/libssl3-3.5.10-r0.apk
+ADD --checksum=sha256:48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63311dc4 \
+    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libssl3-3.5.10-r0.apk /aarch64/libssl3-3.5.10-r0.apk
+ADD --checksum=sha256:4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f5904c817 \
+    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcrypto3-3.5.10-r0.apk /x86_64/libcrypto3-3.5.10-r0.apk
+ADD --checksum=sha256:98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2 \
+    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.10-r0.apk /aarch64/libcrypto3-3.5.10-r0.apk
 
 # --- the image -------------------------------------------------------------------------------------------------------
 FROM grafana
@@ -171,11 +176,11 @@ RUN --mount=type=bind,from=zlib,target=/mnt/apk \
     apk --repositories-file=/dev/null add --no-cache "/mnt/apk/$arch/zlib-1.4-r0.apk" \
       "/mnt/apk/$arch/musl-1.2.6-r3.apk" "/mnt/apk/$arch/musl-utils-1.2.6-r3.apk" \
       "/mnt/apk/$arch/brotli-libs-1.2.1-r0.apk" "/mnt/apk/$arch/curl-8.23.0-r0.apk" \
-      "/mnt/apk/$arch/libcurl-8.23.0-r0.apk" "/mnt/apk/$arch/libssl3-3.5.9-r1.apk" \
-      "/mnt/apk/$arch/libcrypto3-3.5.9-r1.apk"; \
+      "/mnt/apk/$arch/libcurl-8.23.0-r0.apk" "/mnt/apk/$arch/libssl3-3.5.10-r0.apk" \
+      "/mnt/apk/$arch/libcrypto3-3.5.10-r0.apk"; \
     test "$(awk -F: '/^P:/ { p = $2 }; /^V:/ { v = $2 }; /^o:(brotli|curl|musl|openssl|zlib)$/ { print p "-" v }' \
       /lib/apk/db/installed | sort | tr '\n' ' ')" \
-      = "brotli-libs-1.2.1-r0 curl-8.23.0-r0 libcrypto3-3.5.9-r1 libcurl-8.23.0-r0 libssl3-3.5.9-r1 musl-1.2.6-r3 musl-utils-1.2.6-r3 zlib-1.4-r0 "
+      = "brotli-libs-1.2.1-r0 curl-8.23.0-r0 libcrypto3-3.5.10-r0 libcurl-8.23.0-r0 libssl3-3.5.10-r0 musl-1.2.6-r3 musl-utils-1.2.6-r3 zlib-1.4-r0 "
 COPY --from=grafana-build /out/grafana /out/grafana-server /out/grafana-cli /usr/share/grafana/bin/
 COPY grafana.ini /etc/grafana/grafana.ini
 COPY iap_keys.json /etc/grafana/iap_keys.json

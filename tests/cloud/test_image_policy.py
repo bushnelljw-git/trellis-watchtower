@@ -18,9 +18,9 @@ DOCKERFILE = ROOT / "cloud" / "Dockerfile"
 #: Grafana's public v12.4.14 release commit (git ls-remote: refs/tags/v12.4.14^{}).
 GRAFANA_COMMIT = "3c98af3ba0773ad12a8a54b1faec7dc62d8d6725"
 #: The Alpine 3.24 packages installed over the base's (tpa-platform's builds 4122c0b2, b5453d1f and ef0194fb, and production
-#: window 48 for openssl), each fetched for both architectures by its sha256 from Alpine's own repository.
+#: window 48 for openssl, moved to 3.5.10-r0 on 2026-12-04), each fetched for both architectures by its sha256 from Alpine's own repository.
 PACKAGES = ("zlib-1.4-r0", "musl-1.2.6-r3", "musl-utils-1.2.6-r3", "brotli-libs-1.2.1-r0",
-            "curl-8.23.0-r0", "libcurl-8.23.0-r0", "libssl3-3.5.9-r1", "libcrypto3-3.5.9-r1")
+            "curl-8.23.0-r0", "libcurl-8.23.0-r0", "libssl3-3.5.10-r0", "libcrypto3-3.5.10-r0")
 ARCHES = ("x86_64", "aarch64")
 #: The module raised in grafana (build ef0194fb: go-jose v4 HIGH, fixed in v4.1.6): the official binary's version, the
 #: fixed one, and the fixed one's go.sum hashes as sum.golang.org lists them (its zip, then its go.mod).
