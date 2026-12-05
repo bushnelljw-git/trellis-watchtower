@@ -1,16 +1,7 @@
 {
-  "pinned_at": "2026-10-11",
+  "pinned_at": "2026-11-29",
   "source": "https://www.gstatic.com/iap/verify/public_key-jwk",
   "keys": [
-    {
-      "alg": "ES256",
-      "crv": "P-256",
-      "kid": "0YXKSQ",
-      "kty": "EC",
-      "use": "sig",
-      "x": "_UnTLehmKGks3Z5EJqDz-UZT65HO_U-THdKL_rXI1UA",
-      "y": "vDUEva_Z8PGWcM1uE-iO17r-_jp-RDjFNbGChy6c3hw"
-    },
     {
       "alg": "ES256",
       "crv": "P-256",
@@ -46,6 +37,15 @@
       "use": "sig",
       "x": "D-Jp0xjeGF1dHy3I-vZDlBIi6vIu7BVZBUpGyF6U7Iw",
       "y": "a46eevG46zcaR0nOajjXRMKKfdRbKR8qg0xqQ1vvssw"
+    },
+    {
+      "alg": "ES256",
+      "crv": "P-256",
+      "kid": "zKX3YA",
+      "kty": "EC",
+      "use": "sig",
+      "x": "nFq5zn-JUd8_7xIyZHZiNJKNnwxHluFZJv9bOuIDa8w",
+      "y": "8qotAPLpQlYbXeyV8Qnr1NzfZ4vlF6gmPlQsWIgtYig"
     }
   ]
 }
