@@ -1,5 +1,5 @@
 {
-  "pinned_at": "2026-11-29",
+  "pinned_at": "2026-12-05",
   "source": "https://www.gstatic.com/iap/verify/public_key-jwk",
   "keys": [
     {
@@ -10,6 +10,15 @@
       "use": "sig",
       "x": "H0n7x1MIb6sxoywDP-WNNSWKUzjizD2uOLw-EwtMJ8I",
       "y": "BRRMy75a0vAK3pvg52gPXLrt9jAQNbK7PdUDFPIwbsA"
+    },
+    {
+      "alg": "ES256",
+      "crv": "P-256",
+      "kid": "Jerzxg",
+      "kty": "EC",
+      "use": "sig",
+      "x": "BwafGTYtPUjoxQgUQNKZjYenB8X-7lcRYVGFHYerPVA",
+      "y": "CcHuR-Akuc-0ry1J3Oge7nYUwSnDAM2EPBRf-TOeKUY"
     },
     {
       "alg": "ES256",
@@ -28,15 +37,6 @@
       "use": "sig",
       "x": "TW4macDOuZaXS6M3KMTa8BDgfqfTX4E8JHPuIVLXGvg",
       "y": "iM9nPFip8MCcMKLoLjx9VwCC6f0usEVLt484lyjlVVo"
-    },
-    {
-      "alg": "ES256",
-      "crv": "P-256",
-      "kid": "mxl3cw",
-      "kty": "EC",
-      "use": "sig",
-      "x": "D-Jp0xjeGF1dHy3I-vZDlBIi6vIu7BVZBUpGyF6U7Iw",
-      "y": "a46eevG46zcaR0nOajjXRMKKfdRbKR8qg0xqQ1vvssw"
     },
     {
       "alg": "ES256",
