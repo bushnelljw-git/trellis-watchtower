@@ -49,6 +49,11 @@
 # and libcrypto3 to 3.5.9-r1, which fixes the five O272 openssl ids below (Alpine's secdb), so those five stay for the
 # synthetics image's Debian base only. The three O355 openssl ids (OpenSSL's Low advisories of 2026-11-17) are fixed
 # in neither base yet and cover both images. Of the Grafana image's own findings, only the two Tempo entries remain.
+# Cloud Build 92e6a0fd (2026-12-05, trellis-watchtower ee36ef88) reported Go 1.26.10's standard library (package go,
+# CVE-2026-97033 through CVE-2026-97041, one CRITICAL), busybox 1.37.0-r31 (CVE-2026-140044) and
+# github.com/openfga/openfga v1.18.3 (CVE-2026-137181, HIGH) in the Grafana image. cloud/Dockerfile fixes the first
+# two (Go 1.26.11 for the rebuilt binaries, busybox 1.37.0-r32); the openfga entry below is excepted, as no Grafana
+# release carries the fix yet.
 - id: CVE-2026-21728
   package: github.com/grafana/tempo
   reason: Matched by version alone, already fixed in the code. Grafana 12.4.14's go.mod (12.4.12's, 12.4.13's and 13.3.0's too) pins Tempo at main commit 525d1bab07e0 of 2026-04-27 (v1.5.1-0.20260427112133-525d1bab07e0), which contains the fix, commit 650eb198 (grafana/tempo#6525, 2026-02-20), as GitHub's compare of the two shows; the scanner compares the pseudo-version v1.5.1 with the fixed 2.8.4, 2.9.2 and 2.10.2. The library serves only the Tempo datasource, which this image never provisions and viewers cannot add; the website is behind IAP, read-only, with no internet egress. Re-checked 2026-10-29 against Grafana 12.4.14 and 13.3.0, unchanged. Ruled by delegation by the orchestrator, session bodyfirst-a9, 2026-10-11; renewed under Container Scanning's package name 2026-10-12. Re-checked 2026-11-12 against 12.4.15 and 13.3.1, unchanged; renewed to 2026-12-12 on the owner's standing word of 2026-11-12. Re-checked 2026-12-04 against 12.4.16 and 13.3.2, whose go.mod still pins Tempo at v1.5.1-0.20260427112133-525d1bab07e0, unchanged; renewed to 2026-12-19 on the owner's standing word of 2026-11-12.
@@ -56,6 +61,10 @@
 - id: CVE-2026-28377
   package: github.com/grafana/tempo
   reason: Matched by version alone, already fixed in the code. Grafana 12.4.14's go.mod (12.4.12's, 12.4.13's and 13.3.0's too) pins Tempo at main commit 525d1bab07e0 of 2026-04-27 (v1.5.1-0.20260427112133-525d1bab07e0), which contains the fix, commit bb8ca663 (grafana/tempo#6711, 2026-03-17), as GitHub's compare of the two shows; the scanner compares the pseudo-version v1.5.1 with the fixed 2.10.3. The library serves only the Tempo datasource, which this image never provisions and viewers cannot add; the website is behind IAP, read-only, with no internet egress. Re-checked 2026-10-29 against Grafana 12.4.14 and 13.3.0, unchanged. Ruled by delegation by the orchestrator, session bodyfirst-a9, 2026-10-11; renewed under Container Scanning's package name 2026-10-12. Re-checked 2026-11-12 against 12.4.15 and 13.3.1, unchanged; renewed to 2026-12-12 on the owner's standing word of 2026-11-12. Re-checked 2026-12-04 against 12.4.16 and 13.3.2, whose go.mod still pins Tempo at v1.5.1-0.20260427112133-525d1bab07e0, unchanged; renewed to 2026-12-19 on the owner's standing word of 2026-11-12.
+  expires: 2026-12-19
+- id: CVE-2026-137181
+  package: github.com/openfga/openfga
+  reason: No Grafana release carries the fix yet. Container Analysis reports it in Cloud Build 92e6a0fd (2026-12-05, trellis-watchtower ee36ef88) in the grafana binary, which links OpenFGA v1.18.3; the fix is OpenFGA v1.23.0 (GHSA-637h-v79h-mvqf, 2026-11-23), and every Grafana release through 12.4.16 and 13.3.2 (2026-11-24) still pins v1.18.3 in its go.mod, only Grafana main has v1.23.0. Raising it in cloud/Dockerfile's rebuild would pull other modules five minor versions forward, which the rebuild's module-list check refuses, so no patch exists here. OpenFGA serves only Grafana's experimental zanzana authorization engine, a feature toggle that is off by default (Expression false in v12.4.14's feature registry) and that cloud/grafana.ini never turns on, so the flawed check path is never reached; the website is behind IAP, read-only, Viewer only, with no internet egress. The owner's standing rule of 2026-11-12 for scan exceptions when no patch exists, added for DEPLOY CHANNEL on 2026-12-05; remove this entry when a Grafana release with OpenFGA v1.23.0 or later is pinned.
   expires: 2026-12-19
 - id: CVE-2026-107496
   package: openssl

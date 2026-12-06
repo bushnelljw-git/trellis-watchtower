@@ -4,10 +4,10 @@
 #
 #  0. The image's configured user is exactly 10001:10001 (tpa-platform's shared builder refuses any other); every
 #     base is pinned by digest, and the image's stage is the official Grafana's; Grafana's three Go binaries were
-#     rebuilt with Go 1.26.10 and every one that carries go-jose v4 has v4.1.6 (read from the binary's own build
-#     information); and every installed package of the origins curl, zlib, musl, brotli and openssl is the fixed one
-#     (curl and libcurl 8.23.0-r0, zlib 1.4-r0, musl and musl-utils 1.2.6-r3, brotli-libs 1.2.1-r0, libssl3 and
-#     libcrypto3 3.5.10-r0).
+#     rebuilt with Go 1.26.11 and every one that carries go-jose v4 has v4.1.6 (read from the binary's own build
+#     information); and every installed package of the origins curl, zlib, musl, brotli, openssl and busybox is the
+#     fixed one (curl and libcurl 8.23.0-r0, zlib 1.4-r0, musl and musl-utils 1.2.6-r3, brotli-libs 1.2.1-r0, libssl3
+#     and libcrypto3 3.5.10-r0, busybox, busybox-binsh and ssl_client 1.37.0-r32).
 #  1. As it ships, set up as production-full (no call-centre project): Grafana starts, render-dashboards writes the
 #     eight production pages, the four datasources are inserted, /api/search answers 401 without an IAP assertion,
 #     Grafana (PID 1) runs as uid 10001 and gid 10001, the config, IAP's pinned keys, provisioning, dashboards and
@@ -95,7 +95,7 @@ docker rm "$name" >/dev/null
 # Each binary's Go and modules, from its build information (Go 1.18's format: the magic, then, with flag 2, the
 # version and the module list as varint-length strings 32 bytes in, the list between two 16-byte sentinels), so the
 # check needs no Go of its own.
-python3 - "$work/bin" <<'EOF' || fail "Grafana's binaries are not all go1.26.10 builds, with go-jose v4.1.6"
+python3 - "$work/bin" <<'EOF' || fail "Grafana's binaries are not all go1.26.11 builds, with go-jose v4.1.6"
 import os, sys
 
 def string(data, at):
@@ -117,7 +117,7 @@ for name in ("grafana", "grafana-server", "grafana-cli"):
     version, at = string(data, at + 32)
     version = version.decode()
     print(f"   {name}: {version}")
-    if version != "go1.26.10":
+    if version != "go1.26.11":
         sys.exit(f"{name} is built with {version}")
     deps = dict(line.split("\t")[1:3] for line in string(data, at)[0][16:-16].decode().splitlines()
                 if line.startswith("dep\t"))
@@ -130,10 +130,10 @@ for name in ("grafana", "grafana-server", "grafana-cli"):
             print(f"   {name}: {path} {want}")
 EOF
 packages="$(docker run --rm --network none --entrypoint awk "$tag" -F: \
-  '/^P:/ { p = $2 }; /^V:/ { v = $2 }; /^o:(brotli|curl|musl|openssl|zlib)$/ { print p "-" v }' /lib/apk/db/installed \
+  '/^P:/ { p = $2 }; /^V:/ { v = $2 }; /^o:(brotli|busybox|curl|musl|openssl|zlib)$/ { print p "-" v }' /lib/apk/db/installed \
   | sort | tr '\n' ' ' || true)"
-[ "$packages" = "brotli-libs-1.2.1-r0 curl-8.23.0-r0 libcrypto3-3.5.10-r0 libcurl-8.23.0-r0 libssl3-3.5.10-r0 musl-1.2.6-r3 musl-utils-1.2.6-r3 zlib-1.4-r0 " ] ||
-  fail "the image's curl, zlib, musl, brotli and openssl packages are '$packages', not the fixed ones"
+[ "$packages" = "brotli-libs-1.2.1-r0 busybox-1.37.0-r32 busybox-binsh-1.37.0-r32 curl-8.23.0-r0 libcrypto3-3.5.10-r0 libcurl-8.23.0-r0 libssl3-3.5.10-r0 musl-1.2.6-r3 musl-utils-1.2.6-r3 ssl_client-1.37.0-r32 zlib-1.4-r0 " ] ||
+  fail "the image's curl, zlib, musl, brotli, openssl and busybox packages are '$packages', not the fixed ones"
 echo "   $packages"
 
 # A throwaway ES256 key ("good", whose set replaces the baked one in part 2), another ("other"), and the signer.

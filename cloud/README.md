@@ -16,7 +16,7 @@ host, the perimeter rule and the IAM rows. Nothing here is pushed or deployed fr
 
 | File | What it does |
 |---|---|
-| `Dockerfile` | `grafana/grafana:12.4.14` pinned by digest, with Grafana's three Go binaries rebuilt from the v12.4.14 source with Go 1.26.10 (go-jose v4 raised to v4.1.6), curl and libcurl 8.23.0-r0, zlib 1.4-r0, musl 1.2.6-r3, brotli 1.2.1-r0 and openssl (libssl3, libcrypto3) 3.5.10-r0 held to exactly those versions, config, IAP's pinned keys, provisioning and dashboards baked in, root's and read-only, no plugins. Runs as `10001:10001` (below, "The image's user and what it writes"). Its entrypoint is `render-dashboards.sh`. Build context is `cloud/`. |
+| `Dockerfile` | `grafana/grafana:12.4.14` pinned by digest, with Grafana's three Go binaries rebuilt from the v12.4.14 source with Go 1.26.11 (go-jose v4 raised to v4.1.6), curl and libcurl 8.23.0-r0, zlib 1.4-r0, musl 1.2.6-r3, brotli 1.2.1-r0, openssl (libssl3, libcrypto3) 3.5.10-r0 and busybox (busybox, busybox-binsh, ssl_client) 1.37.0-r32 held to exactly those versions, config, IAP's pinned keys, provisioning and dashboards baked in, root's and read-only, no plugins. Runs as `10001:10001` (below, "The image's user and what it writes"). Its entrypoint is `render-dashboards.sh`. Build context is `cloud/`. |
 | `grafana.ini` | Sign-in by the IAP assertion only (`[auth.jwt]` on `X-Goog-Iap-Jwt-Assertion`, Google's IAP keys from the pinned `iap_keys.json`, `aud` and `iss` checked, email claim, auto sign-up as Viewer). Login form, basic auth and anonymous access off. No initial admin. Alerting, snapshots, public dashboards, Explore, query history, plugin downloads, update checks and reporting off. The home page is the cloud overview; no refresh faster than a minute. |
 | `provisioning/datasources/cloud-monitoring.yml` | Four Cloud Monitoring datasources, `cloud-app`, `cloud-crm`, `cloud-phi` and `cloud-cc`, using the attached identity (`authenticationType: gce`). Each sets both `defaultProject` and `gceDefaultProject`: under `gce` Grafana's browser side reads only the second, and without it all four would read the app project. `cloud-phi` works only once the perimeter rule admits `sa-watchtower` to the PHI project's Monitoring read. |
 | `iap_keys.json` | IAP's public keys (Google's JWK set from `https://www.gstatic.com/iap/verify/public_key-jwk`), pinned on the day it names, read by `grafana.ini`'s `jwk_set_file`. `scripts/refresh_iap_keys.sh` re-pins it (below, "IAP's keys"). |
@@ -546,17 +546,19 @@ this image meets it:
   (Go 1.26.10) carry `github.com/go-jose/go-jose/v4` v4.1.4, which Container Scanning reports as HIGH (fixed in v4.1.6;
   tpa-platform's build ef0194fb, 2026-10-29, on 12.4.12), and no Grafana 12.x release has the fix. So `grafana`,
   `grafana-server` and `grafana-cli` are rebuilt from Grafana's public v12.4.14 source (BuildKit refuses the tag unless
-  it is commit `3c98af3b`) with Go 1.26.10 (the `golang` image), as Grafana's `make build-go` builds them, every module
+  it is commit `3c98af3b`) with Go 1.26.11 (the `golang` image; Go 1.26.10's standard library, the official binaries',
+  was refused in tpa-platform's build 92e6a0fd of 2026-12-05), as Grafana's `make build-go` builds them, every module
   checked against Grafana's own `go.sum` and `go.work.sum`, and each binary's module list and build settings must be
   the official one's exactly, but for go-jose's one line (v4.1.6, its go.sum lines pinned in the Dockerfile as
   sum.golang.org lists them). Grafana's official binaries are stamped with its private mirror's commit (`500a5450`),
   these with the public commit they were built from. Everything else in the image (the frontend, the bundled plugins,
   Alpine 3.24.3) is Grafana's. curl and libcurl 8.23.0-r0 (24 findings in build ef0194fb, on 12.4.12's Alpine 3.24.2),
   musl and musl-utils 1.2.6-r3 and brotli-libs 1.2.1-r0 are what 12.4.14's base already carries; zlib 1.4-r0 and
-  libssl3 and libcrypto3 3.5.10-r0 (the four HIGH openssl findings of production window 48 and O355's three, at the base's 3.5.9-r0) are
+  libssl3 and libcrypto3 3.5.10-r0 (the four HIGH openssl findings of production window 48 and O355's three, at the base's 3.5.9-r0) and
+  busybox, busybox-binsh and ssl_client 1.37.0-r32 (CVE-2026-140044 in build 92e6a0fd, at the base's r31) are
   newer than it. The Dockerfile installs each from Alpine 3.24's own package by its sha256 (no repository, no network;
-  apk checks each signature) and requires every installed package of the origins curl, zlib, musl, brotli and openssl
-  to be exactly those, so a base that falls behind Alpine fails the build here. When a Grafana release carries go-jose v4.1.6, the rebuild
+  apk checks each signature) and requires every installed package of the origins curl, zlib, musl, brotli, openssl and
+  busybox to be exactly those, so a base that falls behind Alpine fails the build here. When a Grafana release carries go-jose v4.1.6, the rebuild
   goes.
 - **A shell stays.** The builder's no-shell rule covers tpa-platform's own Python images and `web`, not this one:
   its start check for `watchtower` builds the image, requires the user above, starts it with no network as beta's
@@ -568,7 +570,9 @@ this image meets it:
   renewed or removed. No CRITICAL. Both are matched by version alone: Grafana pins Tempo at a main-branch commit of
   2026-04-27 whose pseudo-version (v1.5.1-...) the scanner compares with the fixed 2.x releases, though that commit
   already contains both fixes (and the library serves only the Tempo datasource, which this image never
-  provisions). Re-check on the next Grafana release.
+  provisions). Re-check on the next Grafana release. Since 2026-12-05 it also excepts `github.com/openfga/openfga`
+  v1.18.3 (CVE-2026-137181, HIGH) in the `grafana` binary, until 2026-12-19: no Grafana release pins the fixed
+  v1.23.0 yet, and OpenFGA serves only the experimental `zanzana` feature toggle, which this image never turns on.
 
 ## What tpa-platform's lane provides
 

@@ -18,9 +18,11 @@ DOCKERFILE = ROOT / "cloud" / "Dockerfile"
 #: Grafana's public v12.4.14 release commit (git ls-remote: refs/tags/v12.4.14^{}).
 GRAFANA_COMMIT = "3c98af3ba0773ad12a8a54b1faec7dc62d8d6725"
 #: The Alpine 3.24 packages installed over the base's (tpa-platform's builds 4122c0b2, b5453d1f and ef0194fb, and production
-#: window 48 for openssl, moved to 3.5.10-r0 on 2026-12-04), each fetched for both architectures by its sha256 from Alpine's own repository.
+#: window 48 for openssl, moved to 3.5.10-r0 on 2026-12-04, and build 92e6a0fd for busybox), each fetched for both
+#: architectures by its sha256 from Alpine's own repository.
 PACKAGES = ("zlib-1.4-r0", "musl-1.2.6-r3", "musl-utils-1.2.6-r3", "brotli-libs-1.2.1-r0",
-            "curl-8.23.0-r0", "libcurl-8.23.0-r0", "libssl3-3.5.10-r0", "libcrypto3-3.5.10-r0")
+            "curl-8.23.0-r0", "libcurl-8.23.0-r0", "libssl3-3.5.10-r0", "libcrypto3-3.5.10-r0",
+            "busybox-1.37.0-r32", "busybox-binsh-1.37.0-r32", "ssl_client-1.37.0-r32")
 ARCHES = ("x86_64", "aarch64")
 #: The module raised in grafana (build ef0194fb: go-jose v4 HIGH, fixed in v4.1.6): the official binary's version, the
 #: fixed one, and the fixed one's go.sum hashes as sum.golang.org lists them (its zip, then its go.mod).
@@ -74,7 +76,7 @@ class Pins(unittest.TestCase):
                 seen[stage] = seen.get(base, base)
         self.assertEqual(stages()["image"][0][1], "grafana")
         self.assertRegex(seen["grafana"], r"^grafana/grafana:12\.4\.14@sha256:[0-9a-f]{64}$")
-        self.assertRegex(seen["grafana-build"], r"^golang:1\.26\.10-alpine3\.24@sha256:[0-9a-f]{64}$")
+        self.assertRegex(seen["grafana-build"], r"^golang:1\.26\.11-alpine3\.24@sha256:[0-9a-f]{64}$")
 
     def test_every_fetch_carries_its_hash(self):
         adds = [args for name, args in instructions() if name == "ADD"]
@@ -88,7 +90,7 @@ class Pins(unittest.TestCase):
         fetched = []
         for args in adds:
             m = re.fullmatch(r"--checksum=sha256:[0-9a-f]{64} https://dl-cdn\.alpinelinux\.org/alpine/v3\.24/main/"
-                             r"(x86_64|aarch64)/([a-z0-9.-]+)\.apk /\1/\2\.apk", args)
+                             r"(x86_64|aarch64)/([a-z0-9._-]+)\.apk /\1/\2\.apk", args)
             self.assertIsNotNone(m, args)
             fetched.append(m.groups())
         self.assertEqual(sorted(fetched), sorted((arch, package) for arch in ARCHES for package in PACKAGES))
@@ -116,7 +118,7 @@ class GrafanaBuild(unittest.TestCase):
         for setting in ("CGO_ENABLED=0", "GOTOOLCHAIN=local", "GOFLAGS=-mod=readonly",
                         "GOPROXY=https://proxy.golang.org", "GOSUMDB=sum.golang.org"):
             self.assertIn(setting, self.env.split())
-        self.assertIn('test "$(go env GOVERSION)" = "go1.26.10";', self.run)
+        self.assertIn('test "$(go env GOVERSION)" = "go1.26.11";', self.run)
         # Nothing may resolve a module or skip a checksum: no go get, tidy or -mod=mod, no sum database bypass.
         text = DOCKERFILE.read_text(encoding="utf-8")
         for shortcut in ("-mod=mod", "go get", "go mod tidy", "GONOSUMDB", "GONOPROXY", "GOPRIVATE", "GOINSECURE",
@@ -143,7 +145,7 @@ class GrafanaBuild(unittest.TestCase):
         self.assertIn("COPY --from=grafana /usr/share/grafana/bin/ /w/official/",
                       [f"{name} {args}" for name, args in stages()["grafana-build"]])
         self.assertIn('cmp "/w/$cmd.official" "/w/$cmd.rebuilt";', self.run)
-        self.assertIn('test "$(go version "/out/$cmd")" = "/out/$cmd: go1.26.10";', self.run)
+        self.assertIn('test "$(go version "/out/$cmd")" = "/out/$cmd: go1.26.11";', self.run)
         self.assertIn('go version -m "/out/$cmd" | sed 1d > "/w/$cmd.rebuilt";', self.run)
 
     def test_the_official_list_changes_by_the_raised_line_alone(self):
@@ -168,12 +170,12 @@ class Image(unittest.TestCase):
         self.assertIn(("COPY", "--from=grafana-build /out/grafana /out/grafana-server /out/grafana-cli "
                                "/usr/share/grafana/bin/"), steps)
 
-    def test_every_package_of_the_five_origins_is_the_fixed_one(self):
-        # As the scan reads them: by origin (brotli for brotli-libs, openssl for libssl3 and libcrypto3), from apk's
-        # installed database.
+    def test_every_package_of_the_six_origins_is_the_fixed_one(self):
+        # As the scan reads them: by origin (brotli for brotli-libs, openssl for libssl3 and libcrypto3, busybox for
+        # busybox-binsh and ssl_client), from apk's installed database.
         run = [args for name, args in stages()["image"] if name == "RUN"][0]
         expected = " ".join(sorted(PACKAGES)) + " "
-        self.assertIn("""test "$(awk -F: '/^P:/ { p = $2 }; /^V:/ { v = $2 }; /^o:(brotli|curl|musl|openssl|zlib)$/ """
+        self.assertIn("""test "$(awk -F: '/^P:/ { p = $2 }; /^V:/ { v = $2 }; /^o:(brotli|busybox|curl|musl|openssl|zlib)$/ """
                       """{ print p "-" v }' /lib/apk/db/installed | sort | tr '\\n' ' ')" = """
                       f'"{expected}"', run)
         self.assertTrue(run.endswith(f'= "{expected}"'))
