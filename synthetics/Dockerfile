@@ -32,14 +32,15 @@ RUN ["python", "-I", "-m", "pip", "install", "--no-cache-dir", "--disable-pip-ve
 
 FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
 
-# Security upgrades (CVE-2026-85091 and CVE-2026-76844, zlib, HIGH with a fix; DSA-6613-1, trixie-security), the
-# same step and pin as records-service's Dockerfile and tpa-platform's services: the scan gate refuses a HIGH finding
-# that has a fix, and Debian shipped it before python:3.12-slim carries it (the deploy session's build of 093aff85,
-# 2026-11-13, was refused for it). One installed binary package at one exact version; --only-upgrade never adds a
-# package the base lacks; the loop fails the build unless dpkg lists each at exactly its version (dpkg's status file
-# is what the scanner reads, and the strip keeps it). tests/synthetics/test_image_policy.py holds the list. Remove
-# the entry once the pinned base carries the fix.
-RUN SECURITY_UPGRADES="zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1" \
+# Security upgrades: Debian's fixes the pinned base doesn't carry yet, the same step and the same nine pins as
+# records-service's Dockerfile and tpa-platform's services (the scan gate refuses a CRITICAL, a HIGH with a fix, and
+# any finding with no severity rated): glibc 2.41-12+deb13u6 (DSA-6693-1), openssl 3.5.10-1~deb13u1 (DSA-6682-1),
+# shadow 1:4.17.5-0+deb13u1 (DSA-6714-1, CVE-2026-150246; trixie-security no longer serves 1:4.17.4-2+deb13u1),
+# zlib1g (DSA-6613-1: CVE-2026-85091, CVE-2026-76844) and libzstd1. One installed binary package at one exact version;
+# --only-upgrade never adds a package the base lacks; the loop fails the build unless dpkg lists each at exactly its
+# version (dpkg's status file is what the scanner reads, and the strip keeps it).
+# tests/synthetics/test_image_policy.py holds the list. Remove an entry once the pinned base carries the fix.
+RUN SECURITY_UPGRADES="libc-bin=2.41-12+deb13u6 libc6=2.41-12+deb13u6 libssl3t64=3.5.10-1~deb13u1 libzstd1=1.5.7+dfsg-1+deb13u1 login.defs=1:4.17.5-0+deb13u1 openssl=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 passwd=1:4.17.5-0+deb13u1 zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1" \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --only-upgrade $SECURITY_UPGRADES \
     && for pin in $SECURITY_UPGRADES; do \

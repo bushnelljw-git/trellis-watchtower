@@ -38,8 +38,19 @@ AUTH_LOCK = "requirements/auth.lock.txt"
 AUTH_LOCK_BLOB = "69ad035eb23fe660b2b170776b26b0d1708a675e"
 BASE = "python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f"
 #: The one list of Debian fixes the pinned base doesn't carry yet, the same pins as records-service's Dockerfile and
-#: tpa-platform's images (DSA-6613-1). Remove an entry here and in the Dockerfile together once the base has it.
-SECURITY_UPGRADES = ("zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1",)
+#: tpa-platform's images (DSA-6613-1 zlib, DSA-6682-1 openssl, DSA-6693-1 glibc, DSA-6714-1 shadow). Remove an entry
+#: here and in the Dockerfile together once the base has it.
+SECURITY_UPGRADES = (
+    "libc-bin=2.41-12+deb13u6",
+    "libc6=2.41-12+deb13u6",
+    "libssl3t64=3.5.10-1~deb13u1",
+    "libzstd1=1.5.7+dfsg-1+deb13u1",
+    "login.defs=1:4.17.5-0+deb13u1",
+    "openssl=3.5.10-1~deb13u1",
+    "openssl-provider-legacy=3.5.10-1~deb13u1",
+    "passwd=1:4.17.5-0+deb13u1",
+    "zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1",
+)
 UPGRADE_STEP = re.compile(r'^SECURITY_UPGRADES="([^"]*)" && (.*)$')
 #: The build stage's one install: the lock's wheels alone, each checked against its hash, into a folder of its own.
 INSTALL = ('["python", "-I", "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", "--no-input", '
@@ -130,7 +141,7 @@ class Dockerfile(unittest.TestCase):
         text = "\n".join(args for _name, args in instructions() if args != INSTALL and not UPGRADE_STEP.match(args))
         self.assertNotRegex(text, r"pip\W+install|\binstall\b|apt-get|apk add|curl|wget")
 
-    # --- security upgrades (DSA-6613-1: CVE-2026-85091, CVE-2026-76844), as records-service's ----------------------
+    # --- security upgrades (Debian's fixes the base lacks), as records-service's ------------------------------------
 
     def upgrade_steps(self):
         _deps, image = stages()

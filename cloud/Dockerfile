@@ -10,52 +10,56 @@
 #
 # Every base is pinned by digest, each a multi-platform index (linux/amd64 among its manifests), and everything
 # fetched is pinned by its hash: Grafana's source by its commit, its Go modules by its own go.sum and go.work.sum (the
-# two raised below by the go.sum lines pinned there), and the Alpine packages by their sha256. No build argument and
+# ones raised below by the go.sum lines pinned there), and the Alpine packages by their sha256. No build argument and
 # no secret.
 
-# --- Grafana 12.4.14, as Grafana built it ---------------------------------------------------------------------------
+# --- Grafana 12.4.17, as Grafana built it ---------------------------------------------------------------------------
 #
 # The image itself, its frontend, plugins and everything else, except the three Go binaries rebuilt below.
-FROM grafana/grafana:12.4.14@sha256:ae509d9ae8c1021ca32ec370a9ca975d40165eda9fccd1e1102d317ff8787cd7 AS grafana
+FROM grafana/grafana:12.4.17@sha256:dd99fc996790aa7d70afa503d81df867f5be799277f5b63386a3e94b6f17181b AS grafana
 
-# --- Grafana's Go binaries, rebuilt with Go 1.26.11 and go-jose v4.1.6 ----------------------------------------------
+# --- Grafana's Go binaries, rebuilt with Go 1.27.5 and golang.org/x/net v0.64.0 --------------------------------------
 #
-# The official 12.4.14 image's grafana, grafana-server and grafana-cli carry github.com/go-jose/go-jose/v4 v4.1.4, which
-# Container Scanning reports as HIGH (tpa-platform's build ef0194fb, 2026-10-29, on trellis-watchtower f6f79cb with
-# Grafana 12.4.12; fixed in v4.1.6, the floor the deploy skill sets for every image). No Grafana 12.x release has the
-# fix (12.4.12, 12.4.13 and 12.4.14 all pin v4.1.4; 13.3.0 and main pin v4.1.6, but are Go 1.27 and a new major). So
-# the three are rebuilt here from Grafana's own v12.4.14 source, the way Grafana's release build makes them (`make
-# build-go`: CGO off, -trimpath, -buildvcs=false, its -X stamps), with go-jose raised to v4.1.6, and copied over the
-# official ones. The Go is 1.26.11, one patch past 12.4.14's official binaries (1.26.10): tpa-platform's Cloud Build
-# 92e6a0fd (2026-12-05, trellis-watchtower ee36ef88) refused Go 1.26.10's standard library in them (package go,
-# CVE-2026-97033 through CVE-2026-97041, one CRITICAL), all fixed in Go 1.26.11. (12.4.12's were 1.26.6, and 12.4.13's
-# 1.26.9, which is why this rebuild began: Go's standard library findings of 2026-10-12, then kin-openapi v0.147.0 of
-# 2026-10-24; 12.4.14 itself has kin-openapi v0.151.0 and jsonschema/v6 v6.0.3, so neither is raised any more.)
+# The official 12.4.17 image's grafana, grafana-server and grafana-cli are Go 1.26.11 builds with golang.org/x/net
+# v0.62.0. tpa-platform's Cloud Build a9c7dfdf (2026-12-11, its own web image) refused Go 1.26.11 for CVE-2026-97044,
+# CVE-2026-97047 to CVE-2026-97050 and CVE-2026-97053, which the scan counts as fixed from Go 1.27.5 (Go's own database
+# says 1.26.12 for all but CVE-2026-97050, which it says never touched 1.26; the scan reported it against 1.26.11 all
+# the same), and x/net v0.64.0 is where CVE-2026-97044 and CVE-2026-97047 are fixed in x/net too. No Grafana release
+# has either fix (12.4.17 and 13.4.0, both of December 2026, are Go 1.26.11 and 1.27.4). So the three are rebuilt here
+# from Grafana's own v12.4.17 source, the way Grafana's release build makes them (`make build-go`: CGO off, -trimpath,
+# -buildvcs=false, its -X stamps), with x/net raised, and copied over the official ones. x/net v0.64.0 requires
+# x/crypto v0.60.0, x/sys v0.50.0, x/term v0.48.0 and x/text v0.44.0, and x/text in turn x/sync v0.25.0, x/mod v0.42.0
+# and x/tools v0.52.0: those seven move with it, each one minor version or two, and nothing else. 12.4.17 itself has
+# go-jose v4 v4.1.6 and klauspost/compress v1.20.3 (CVE-2026-116591, fixed in v1.20.2), so neither is raised here.
 #
-# github.com/openfga/openfga v1.18.3 (CVE-2026-137181, HIGH, fixed in v1.23.0; same build) stays, excepted in
-# security/scan-exceptions.yaml: every Grafana release through 12.4.16 and 13.3.2 pins v1.18.3 (only main has v1.23.0),
-# and raising it five minor versions here would pull in other modules, which the module-list check below refuses.
+# Grafana's go.mod says go 1.26.11, so Go 1.27.5 keeps Go 1.26's behaviour where 1.27 changed a default, and records it
+# in each binary as DefaultGODEBUG: the one build setting the official binaries don't have.
 #
-# The source: BuildKit fetches the v12.4.14 tag and refuses it unless it is commit 3c98af3b..., the public release
-# commit (git ls-remote: refs/tags/v12.4.14^{}). Grafana's official binaries report the commit of its private mirror's
-# release-12.4.14#patched branch (500a5450), so these are stamped with the public commit they were built from, and the
-# build stamp is that commit's own time (2026-10-27T11:18:55Z).
+# github.com/openfga/openfga v1.18.3 (CVE-2026-137181, HIGH, fixed in v1.23.0; Cloud Build 92e6a0fd, 2026-12-05) stays,
+# excepted in security/scan-exceptions.yaml: every 12.4 release through 12.4.17 pins v1.18.3 (13.4.0 is the first
+# release with v1.23.0, a new major), and raising it five minor versions here would pull in other modules, which the
+# module-list check below refuses.
 #
-# The modules: GOFLAGS=-mod=readonly, so every module is the version Grafana's go.mod and go.work name (but go-jose),
-# and each download is checked against go.sum and go.work.sum at that commit and the two lines pinned below; nothing
-# else may add or change one. The RUN then requires each rebuilt binary's module list and build settings (`go version
-# -m`, all but its first line, which names the file and its Go) to be the official binary's exactly, but for go-jose's
-# one line, so the only differences are the Go patch level (1.26.11 for 1.26.10 today), the stamps and that module.
-# The module and build caches (some 3 GB and 5 GB) are emptied in the same RUN, so the stage keeps only the three
-# binaries.
+# The source: BuildKit fetches the v12.4.17 tag and refuses it unless it is commit c1c85d25..., the public release
+# commit (git ls-remote: refs/tags/v12.4.17^{}). Grafana's official binaries report a commit of its private mirror's
+# release branch, so these are stamped with the public commit they were built from, and the build stamp is that
+# commit's own time (2026-12-08T15:02:42Z).
+#
+# The modules: GOFLAGS=-mod=readonly, so every module is the version Grafana's go.mod and go.work name (but the eight),
+# and each download is checked against go.sum and go.work.sum at that commit and the lines pinned below (the go command
+# adds to go.work.sum only the go.mod hashes the eight's own requirements need, each checked with sum.golang.org). The
+# RUN then requires each rebuilt binary's module list and build settings (`go version -m`, all but its first line, which
+# names the file and its Go) to be the official binary's exactly, but for the raised modules' lines and DefaultGODEBUG.
+# x/mod is in no binary, so it has no line to change. The module and build caches (some 3 GB and 5 GB) are emptied in
+# the same RUN, so the stage keeps only the three binaries.
 #
 # grafana/tempo (two HIGH findings, CVE-2026-21728 and CVE-2026-28377) stays: Grafana pins it at one main-branch
-# commit of 2026-04-27, in every release through 13.3.0, and its fixes are already in that commit; see
+# commit of 2026-04-27, in every release through 13.4.0, and its fixes are already in that commit; see
 # security/scan-exceptions.yaml.
 FROM scratch AS grafana-source
-ADD --checksum=3c98af3ba0773ad12a8a54b1faec7dc62d8d6725 https://github.com/grafana/grafana.git#v12.4.14 /
+ADD --checksum=c1c85d258f7d85a095c7d7321e04ad8c54988789 https://github.com/grafana/grafana.git#v12.4.17 /
 
-FROM golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS grafana-build
+FROM golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 AS grafana-build
 ENV CGO_ENABLED=0 \
     GOTOOLCHAIN=local \
     GOFLAGS=-mod=readonly \
@@ -65,72 +69,91 @@ COPY --from=grafana-source / /w/grafana/
 COPY --from=grafana /usr/share/grafana/bin/ /w/official/
 WORKDIR /w/grafana
 RUN set -eu; \
-    test "$(go env GOVERSION)" = "go1.26.11"; \
-    go mod edit -require=github.com/go-jose/go-jose/v4@v4.1.6; \
+    test "$(go env GOVERSION)" = "go1.27.5"; \
+    go mod edit \
+      -require=golang.org/x/net@v0.64.0 -require=golang.org/x/crypto@v0.60.0 \
+      -require=golang.org/x/sync@v0.25.0 -require=golang.org/x/sys@v0.50.0 \
+      -require=golang.org/x/term@v0.48.0 -require=golang.org/x/text@v0.44.0 \
+      -require=golang.org/x/mod@v0.42.0 -require=golang.org/x/tools@v0.52.0; \
     printf '%s\n' \
-      'github.com/go-jose/go-jose/v4 v4.1.6 h1:sNRkftxFJxwsILiQukqp5z83QBSmntVwmgRY7AqBDO4=' \
-      'github.com/go-jose/go-jose/v4 v4.1.6/go.mod h1:x4oUasVrzR7071A4TnHLGSPpNOm2a21K9Kf04k1rs08=' \
+      'golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=' \
+      'golang.org/x/net v0.64.0/go.mod h1:gOcQcV4PHo2QhD63hJ2d6hB5KrznRWNqYXmFsfIVSWc=' \
+      'golang.org/x/crypto v0.60.0 h1:ZZMKc4TJTB73XU6H3cfAlI5bOWTnn47DUwAop52Vv/I=' \
+      'golang.org/x/crypto v0.60.0/go.mod h1:NhOHI5RBk/SM9yMD4GtHS6kNo+dnvAWYDXffMinM6+U=' \
+      'golang.org/x/sync v0.25.0 h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=' \
+      'golang.org/x/sync v0.25.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0=' \
+      'golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=' \
+      'golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=' \
+      'golang.org/x/term v0.48.0 h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk=' \
+      'golang.org/x/term v0.48.0/go.mod h1:BRDLHCZr2SUjIeBHHpRyQeC9xzSAVbzY2rvKgafnHf4=' \
+      'golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=' \
+      'golang.org/x/text v0.44.0/go.mod h1:S4FR1waQ9LbjQTls97SyRjDaUUVkaM+cXwwuG/G+MwY=' \
+      'golang.org/x/mod v0.42.0 h1:ICeL3t2L30ljSPHHxDnR4fqVcBt/zR2zJAb9juavmQg=' \
+      'golang.org/x/mod v0.42.0/go.mod h1:u5fzIrRInkL8MaO1cbRkUHT64v303YIT5KEqpNr7jRs=' \
+      'golang.org/x/tools v0.52.0 h1:ryxg4U63oaUYk7uOLTF37n43f4qgtGvqV4Ioit1BaEs=' \
+      'golang.org/x/tools v0.52.0/go.mod h1:ItcP5UNaVGG+Yc4eIYmaFLNJ4soEopkx5Y2d4lcEurs=' \
       >> go.sum; \
-    stamps="-X main.version=12.4.14 -X main.commit=3c98af3ba0773ad12a8a54b1faec7dc62d8d6725"; \
-    stamps="$stamps -X main.buildBranch=v12.4.14 -X main.buildstamp=1793099935"; \
+    stamps="-X main.version=12.4.17 -X main.commit=c1c85d258f7d85a095c7d7321e04ad8c54988789"; \
+    stamps="$stamps -X main.buildBranch=v12.4.17 -X main.buildstamp=1796742162"; \
     for cmd in grafana grafana-server grafana-cli; do \
       go build -buildvcs=false -trimpath -ldflags "$stamps" -o "/out/$cmd" "./pkg/cmd/$cmd"; \
-      test "$(go version "/out/$cmd")" = "/out/$cmd: go1.26.11"; \
+      test "$(go version "/out/$cmd")" = "/out/$cmd: go1.27.5"; \
       go version -m "/w/official/$cmd" | sed 1d | awk -F '\t' -v OFS='\t' ' \
-        $3 == "github.com/go-jose/go-jose/v4" && $4 == "v4.1.4" { \
-          $4 = "v4.1.6"; $5 = "h1:sNRkftxFJxwsILiQukqp5z83QBSmntVwmgRY7AqBDO4=" }; \
-        { print }' > "/w/$cmd.official"; \
+        $3 == "golang.org/x/net" && $4 == "v0.62.0" { \
+          $4 = "v0.64.0"; $5 = "h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=" }; \
+        $3 == "golang.org/x/crypto" && $4 == "v0.58.0" { \
+          $4 = "v0.60.0"; $5 = "h1:ZZMKc4TJTB73XU6H3cfAlI5bOWTnn47DUwAop52Vv/I=" }; \
+        $3 == "golang.org/x/sync" && $4 == "v0.24.0" { \
+          $4 = "v0.25.0"; $5 = "h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=" }; \
+        $3 == "golang.org/x/sys" && $4 == "v0.49.0" { \
+          $4 = "v0.50.0"; $5 = "h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=" }; \
+        $3 == "golang.org/x/term" && $4 == "v0.47.0" { \
+          $4 = "v0.48.0"; $5 = "h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk=" }; \
+        $3 == "golang.org/x/text" && $4 == "v0.43.0" { \
+          $4 = "v0.44.0"; $5 = "h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=" }; \
+        $3 == "golang.org/x/tools" && $4 == "v0.51.0" { \
+          $4 = "v0.52.0"; $5 = "h1:ryxg4U63oaUYk7uOLTF37n43f4qgtGvqV4Ioit1BaEs=" }; \
+        { print }; \
+        $2 == "build" && $3 == "-trimpath=true" { \
+          print "", "build", "DefaultGODEBUG=tracebacklabels=0,x509sslcertoverrideplatform=0" }' \
+        > "/w/$cmd.official"; \
       go version -m "/out/$cmd" | sed 1d > "/w/$cmd.rebuilt"; \
       grep -qxF "$(printf '\tbuild\tCGO_ENABLED=0')" "/w/$cmd.rebuilt"; \
       cmp "/w/$cmd.official" "/w/$cmd.rebuilt"; \
     done; \
-    test "$(/out/grafana -v)" = "grafana version 12.4.14"; \
+    test "$(/out/grafana -v)" = "grafana version 12.4.17"; \
     go clean -cache -modcache; \
     chmod 0555 /out/grafana /out/grafana-server /out/grafana-cli; \
-    echo "grafana, grafana-server, grafana-cli: 12.4.14 (3c98af3b), go1.26.11, the official module list but" \
-      "go-jose v4.1.6, checked"
+    echo "grafana, grafana-server, grafana-cli: 12.4.17 (c1c85d25), go1.27.5, the official module list but" \
+      "x/net v0.64.0 and the seven golang.org/x modules it lifts, checked"
 
-# --- curl 8.23.0-r0, zlib 1.4-r0, musl 1.2.6-r3, brotli 1.2.1-r0, openssl 3.5.10-r0, busybox 1.37.0-r32 ----------------
+# --- curl 8.23.0-r0, zlib 1.4-r0, musl 1.2.6-r3, brotli 1.2.1-r0, openssl 3.5.10-r0, busybox 1.37.0-r34 ----------------
 #
-# curl: tpa-platform's build ef0194fb (2026-10-29, trellis-watchtower f6f79cb, Grafana 12.4.12 on Alpine 3.24.2) was
-# refused with 24 findings in curl (package curl, which also covers libcurl): 2 CRITICAL, 6 HIGH and 16 with no severity
-# yet, all fixed in curl 8.23.0-r0 (Alpine 3.24 main). Grafana 12.4.14's own base is Alpine 3.24.3 and already ships
-# curl and libcurl 8.23.0-r0, musl r3, zlib r1 and brotli-libs 1.2.1-r0, so the install below changes nothing in it
-# today. It stays as the guard: the RUN requires exactly these versions of the five origins, so a base that regresses
-# (or a Grafana release that falls behind Alpine again) fails this build here, not in Cloud Build.
+# Alpine 3.24's fixes the scan has refused this image for, whichever of them the base carries: the RUN below requires
+# exactly these versions of the six origins, so a base that falls behind Alpine fails the build here, not in Cloud
+# Build. Grafana 12.4.17 is on Alpine 3.24.4, which already has curl, musl and brotli at these versions and is behind on
+# the other three.
 #
-# openssl 3.5.9-r1: production window 48 (2026-11-21, trellis-watchtower bb0eaeb) found the live image's four HIGH openssl
-# findings at Alpine 3.5.9-r0, the base's (Grafana 12.4.14 on Alpine 3.24.3), and Container Analysis names the fix as
-# 3.5.9-r1 (Alpine 3.24 main). The base installs two packages of the origin openssl, libssl3 and libcrypto3 (no openssl
-# binary), so both are raised; until this, they were renewed exceptions in security/scan-exceptions.yaml, which now hold
-# only for watchtower-synthetics' Debian base.
+# * curl and libcurl 8.23.0-r0: 24 findings, build ef0194fb (2026-10-29).
+# * musl and musl-utils 1.2.6-r3 (CVE-2026-107891) and brotli-libs 1.2.1-r0 (CVE-2026-111497): build b5453d1f
+#   (2026-10-24).
+# * zlib 1.4-r0: CVE-2026-4738, which the policy step refused trellis-watchtower 1bc38361 for (the base has 1.3.2-r1).
+# * libssl3 and libcrypto3 3.5.10-r0 (the origin openssl; there is no openssl binary): the four HIGH findings of
+#   production window 48 (2026-11-21), O355's three, and CVE-2026-84785, 84786, 107494, 120666 and 121482 (Alpine's
+#   secdb). The base has 3.5.9-r0.
+# * busybox, busybox-binsh and ssl_client 1.37.0-r34 (the origin busybox): CVE-2026-140044, build 92e6a0fd (2026-12-05),
+#   fixed in r32, then CVE-2026-38754 (r33) and CVE-2026-38753 (r34). The base has r31. Alpine published r34 for x86_64
+#   on 2026-12-16 and for aarch64 not yet, and takes a superseded package off its servers within the day, so a pin on
+#   aarch64's r32 would soon fail every build, the cloud's too (BuildKit fetches every ADD here). So x86_64, the only
+#   one that ships, has r34, and an aarch64 build (this repository's check on a Mac) keeps the base's r31. Pin
+#   aarch64's beside it once Alpine has it.
 #
-# openssl 3.5.10-r0 (2026-12-04): Alpine 3.24 main moved on to 3.5.10-r0 (OpenSSL 3.5.10 of 1 December 2026), and its
-# index no longer offers 3.5.9-r1. Alpine's secdb lists CVE-2026-107493 and CVE-2026-124709 as fixed from 3.5.9-r2 and
-# CVE-2026-84786 from 3.5.10-r0, and OpenSSL's 3.5.10 release notes name CVE-2026-35190 too, so this image carries none
-# of the O355 openssl ids either; their exceptions also hold only for watchtower-synthetics' Debian base.
-#
-# busybox 1.37.0-r32 (2026-12-05): tpa-platform's Cloud Build 92e6a0fd (trellis-watchtower ee36ef88) refused
-# CVE-2026-140044 (no severity yet, fix available) in the base's busybox 1.37.0-r31 (Alpine 3.24.3); Alpine 3.24 main
-# has 1.37.0-r32. The base installs three packages of the origin busybox, busybox, busybox-binsh and ssl_client, so all
-# three are raised.
-#
-# zlib 1.4-r0: tpa-platform's build of trellis-watchtower 1bc38361 passed the build, start check and push, then its policy
-# step refused CVE-2026-4738 in zlib (no severity yet, fix available; a missing severity counts as a breach). Alpine 3.24
-# main fixes it in zlib 1.4-r0 (secdb, in the repository since 2026-11-06; the base's Alpine 3.24.3 still has 1.3.2-r1).
-#
-# Before 12.4.14: the base's Alpine 3.24.2 had zlib 1.3.2-r0, and Container Scanning reports CVE-2026-85091 (HIGH) in it, fixed in
-# 1.3.2-r1 (in Alpine 3.24's main repository since 2026-10-07; no Alpine or Grafana image carries it yet). The base
-# keeps zlib for curl and apk. tpa-platform's build b5453d1f (2026-10-24, trellis-watchtower fe9302a) found two more,
-# each with no severity yet, which its policy refuses as it refuses a CRITICAL: CVE-2026-107891 in musl 1.2.6-r2
-# (packages musl and musl-utils), fixed in 1.2.6-r3 (Alpine 3.24 main, 2026-10-21), and CVE-2026-111497 in brotli
-# 1.2.0-r1 (package brotli-libs, which libcurl links), fixed in 1.2.1-r0 (2026-10-22). Container Scanning names each by
-# its origin, as /lib/apk/db/installed records it. Both architectures' packages, by sha256, from Alpine's own
-# repository; the RUN below installs this machine's with no repository and no network (apk still checks each
-# package's own signature against the base's Alpine keys), then requires every installed package of the five origins
-# to be exactly the fixed one (curl and libcurl for the origin curl, libssl3 and libcrypto3 for the origin openssl,
-# busybox, busybox-binsh and ssl_client for the origin busybox). The stage keeps its name, zlib: tpa-platform's start
-# check (scripts/image_start_check.sh) holds this Dockerfile to exactly these five stages, by name.
+# Both architectures' packages, by sha256, from Alpine's own repository; the RUN below installs this machine's with no
+# repository and no network (apk still checks each package's own signature against the base's Alpine keys), then
+# requires every installed package of the six origins to be exactly the one named (the scan names each by its origin, as
+# /lib/apk/db/installed records it). A pin Alpine has superseded fails at its ADD: take the new version and its sha256.
+# The stage keeps its name, zlib: tpa-platform's start check (scripts/image_start_check.sh) holds this Dockerfile to
+# exactly these five stages, by name.
 FROM scratch AS zlib
 ADD --checksum=sha256:7b05bc778b8b25cd880835b40114182bd4d1581717504d0129c810c0a14291cb \
     https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/zlib-1.4-r0.apk /x86_64/zlib-1.4-r0.apk
@@ -164,18 +187,12 @@ ADD --checksum=sha256:4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f59
     https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcrypto3-3.5.10-r0.apk /x86_64/libcrypto3-3.5.10-r0.apk
 ADD --checksum=sha256:98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2 \
     https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.10-r0.apk /aarch64/libcrypto3-3.5.10-r0.apk
-ADD --checksum=sha256:5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b \
-    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r32.apk /x86_64/busybox-1.37.0-r32.apk
-ADD --checksum=sha256:eaeb4010d202044699cf0d58dcf4359bc05091d30cc32f1697daa984a7ec1d00 \
-    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-1.37.0-r32.apk /aarch64/busybox-1.37.0-r32.apk
-ADD --checksum=sha256:d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b \
-    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r32.apk /x86_64/busybox-binsh-1.37.0-r32.apk
-ADD --checksum=sha256:532756e34e7416f67a49a95823a37930657edb122b59c43f4c30488558ad52c5 \
-    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-binsh-1.37.0-r32.apk /aarch64/busybox-binsh-1.37.0-r32.apk
-ADD --checksum=sha256:4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739 \
-    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r32.apk /x86_64/ssl_client-1.37.0-r32.apk
-ADD --checksum=sha256:35ae2327d35ec12592ee3e46718dbcb42cac665ec16a1b0b430c331cd4628a97 \
-    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/ssl_client-1.37.0-r32.apk /aarch64/ssl_client-1.37.0-r32.apk
+ADD --checksum=sha256:2e1cdc1b658f482e97ce8d58edea938e3673f6a2bea9055d12db7166948181ef \
+    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r34.apk /x86_64/busybox-1.37.0-r34.apk
+ADD --checksum=sha256:75f91880569d1342c8a88fb053892e9b549eca0343dd87b9f121a40e7d8c0a88 \
+    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r34.apk /x86_64/busybox-binsh-1.37.0-r34.apk
+ADD --checksum=sha256:c597b511431c129f2e3b942560e345da52a7bfcb800dd89082b6a9b75224e66e \
+    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r34.apk /x86_64/ssl_client-1.37.0-r34.apk
 
 # --- the image -------------------------------------------------------------------------------------------------------
 FROM grafana
@@ -197,15 +214,20 @@ USER root
 RUN --mount=type=bind,from=zlib,target=/mnt/apk \
     set -eu; \
     arch="$(apk --print-arch)"; \
+    case "$arch" in \
+      x86_64) busybox=1.37.0-r34; set -- "/mnt/apk/$arch/busybox-$busybox.apk" \
+        "/mnt/apk/$arch/busybox-binsh-$busybox.apk" "/mnt/apk/$arch/ssl_client-$busybox.apk" ;; \
+      aarch64) busybox=1.37.0-r31; set -- ;; \
+      *) echo "no pinned packages for $arch" >&2; exit 1 ;; \
+    esac; \
     apk --repositories-file=/dev/null add --no-cache "/mnt/apk/$arch/zlib-1.4-r0.apk" \
       "/mnt/apk/$arch/musl-1.2.6-r3.apk" "/mnt/apk/$arch/musl-utils-1.2.6-r3.apk" \
       "/mnt/apk/$arch/brotli-libs-1.2.1-r0.apk" "/mnt/apk/$arch/curl-8.23.0-r0.apk" \
       "/mnt/apk/$arch/libcurl-8.23.0-r0.apk" "/mnt/apk/$arch/libssl3-3.5.10-r0.apk" \
-      "/mnt/apk/$arch/libcrypto3-3.5.10-r0.apk" "/mnt/apk/$arch/busybox-1.37.0-r32.apk" \
-      "/mnt/apk/$arch/busybox-binsh-1.37.0-r32.apk" "/mnt/apk/$arch/ssl_client-1.37.0-r32.apk"; \
+      "/mnt/apk/$arch/libcrypto3-3.5.10-r0.apk" "$@"; \
     test "$(awk -F: '/^P:/ { p = $2 }; /^V:/ { v = $2 }; /^o:(brotli|busybox|curl|musl|openssl|zlib)$/ { print p "-" v }' \
       /lib/apk/db/installed | sort | tr '\n' ' ')" \
-      = "brotli-libs-1.2.1-r0 busybox-1.37.0-r32 busybox-binsh-1.37.0-r32 curl-8.23.0-r0 libcrypto3-3.5.10-r0 libcurl-8.23.0-r0 libssl3-3.5.10-r0 musl-1.2.6-r3 musl-utils-1.2.6-r3 ssl_client-1.37.0-r32 zlib-1.4-r0 "
+      = "brotli-libs-1.2.1-r0 busybox-$busybox busybox-binsh-$busybox curl-8.23.0-r0 libcrypto3-3.5.10-r0 libcurl-8.23.0-r0 libssl3-3.5.10-r0 musl-1.2.6-r3 musl-utils-1.2.6-r3 ssl_client-$busybox zlib-1.4-r0 "
 COPY --from=grafana-build /out/grafana /out/grafana-server /out/grafana-cli /usr/share/grafana/bin/
 COPY grafana.ini /etc/grafana/grafana.ini
 COPY iap_keys.json /etc/grafana/iap_keys.json

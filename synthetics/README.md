@@ -342,8 +342,8 @@ metadata server is always reachable).
   as the last build step: no shell, package manager, network tool, perl, Python installer or setuid program;
 - `USER 10001:10001`; `ENTRYPOINT ["python", "-I", "-m", "synthetics"]`; no CMD.
 
-No scan exception is needed: tpa-platform's images on the same base pass its gate with none, and
-`security/scan-exceptions.yaml`'s entries are Grafana's.
+One scan exception is needed, CVE-2026-152923 in the base's sqlite3, which nothing here opens and no Debian release has
+fixed; `security/scan-exceptions.yaml`'s other entries are Grafana's.
 
 **For tpa-platform's builder** (piece 5, class 2): a `cloudbuild/pipeline.py` row
 `"watchtower-synthetics": Service("trellis-watchtower", "synthetics/Dockerfile", ".", "trellis-watchtower/watchtower-synthetics", "trellis-watchtower")`,

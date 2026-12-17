@@ -4,10 +4,11 @@
 #
 #  0. The image's configured user is exactly 10001:10001 (tpa-platform's shared builder refuses any other); every
 #     base is pinned by digest, and the image's stage is the official Grafana's; Grafana's three Go binaries were
-#     rebuilt with Go 1.26.11 and every one that carries go-jose v4 has v4.1.6 (read from the binary's own build
+#     rebuilt with Go 1.27.5 and every one that carries x/net has v0.64.0 (read from the binary's own build
 #     information); and every installed package of the origins curl, zlib, musl, brotli, openssl and busybox is the
 #     fixed one (curl and libcurl 8.23.0-r0, zlib 1.4-r0, musl and musl-utils 1.2.6-r3, brotli-libs 1.2.1-r0, libssl3
-#     and libcrypto3 3.5.10-r0, busybox, busybox-binsh and ssl_client 1.37.0-r32).
+#     and libcrypto3 3.5.10-r0, busybox, busybox-binsh and ssl_client 1.37.0-r34 on x86_64,
+#     the base's 1.37.0-r31 on aarch64, which never ships).
 #  1. As it ships, set up as production-full (no call-centre project): Grafana starts, render-dashboards writes the
 #     eight production pages, the four datasources are inserted, /api/search answers 401 without an IAP assertion,
 #     Grafana (PID 1) runs as uid 10001 and gid 10001, the config, IAP's pinned keys, provisioning, dashboards and
@@ -95,7 +96,7 @@ docker rm "$name" >/dev/null
 # Each binary's Go and modules, from its build information (Go 1.18's format: the magic, then, with flag 2, the
 # version and the module list as varint-length strings 32 bytes in, the list between two 16-byte sentinels), so the
 # check needs no Go of its own.
-python3 - "$work/bin" <<'EOF' || fail "Grafana's binaries are not all go1.26.11 builds, with go-jose v4.1.6"
+python3 - "$work/bin" <<'EOF' || fail "Grafana's binaries are not all go1.27.5 builds, with x/net v0.64.0, go-jose v4.1.6 and compress v1.20.3"
 import os, sys
 
 def string(data, at):
@@ -108,7 +109,9 @@ def string(data, at):
         if byte < 0x80:
             return data[at:at + length], at + length
 
-RAISED = {"github.com/go-jose/go-jose/v4": "v4.1.6"}
+# x/net is raised here; the other two are Grafana 12.4.17's own, held so a base without them is refused.
+FIXED = {"golang.org/x/net": "v0.64.0", "github.com/go-jose/go-jose/v4": "v4.1.6",
+         "github.com/klauspost/compress": "v1.20.3"}
 for name in ("grafana", "grafana-server", "grafana-cli"):
     data = open(os.path.join(sys.argv[1], name), "rb").read()
     at = data.find(b"\xff Go buildinf:")
@@ -117,11 +120,11 @@ for name in ("grafana", "grafana-server", "grafana-cli"):
     version, at = string(data, at + 32)
     version = version.decode()
     print(f"   {name}: {version}")
-    if version != "go1.26.11":
+    if version != "go1.27.5":
         sys.exit(f"{name} is built with {version}")
     deps = dict(line.split("\t")[1:3] for line in string(data, at)[0][16:-16].decode().splitlines()
                 if line.startswith("dep\t"))
-    for path, want in RAISED.items():
+    for path, want in FIXED.items():
         if name == "grafana" and path not in deps:
             sys.exit(f"grafana has no {path}")
         if path in deps:
@@ -132,7 +135,11 @@ EOF
 packages="$(docker run --rm --network none --entrypoint awk "$tag" -F: \
   '/^P:/ { p = $2 }; /^V:/ { v = $2 }; /^o:(brotli|busybox|curl|musl|openssl|zlib)$/ { print p "-" v }' /lib/apk/db/installed \
   | sort | tr '\n' ' ' || true)"
-[ "$packages" = "brotli-libs-1.2.1-r0 busybox-1.37.0-r32 busybox-binsh-1.37.0-r32 curl-8.23.0-r0 libcrypto3-3.5.10-r0 libcurl-8.23.0-r0 libssl3-3.5.10-r0 musl-1.2.6-r3 musl-utils-1.2.6-r3 ssl_client-1.37.0-r32 zlib-1.4-r0 " ] ||
+case "$(docker image inspect --format '{{.Architecture}}' "$tag")" in
+  amd64) busybox=1.37.0-r34 ;;
+  *) busybox=1.37.0-r31 ;;
+esac
+[ "$packages" = "brotli-libs-1.2.1-r0 busybox-$busybox busybox-binsh-$busybox curl-8.23.0-r0 libcrypto3-3.5.10-r0 libcurl-8.23.0-r0 libssl3-3.5.10-r0 musl-1.2.6-r3 musl-utils-1.2.6-r3 ssl_client-$busybox zlib-1.4-r0 " ] ||
   fail "the image's curl, zlib, musl, brotli, openssl and busybox packages are '$packages', not the fixed ones"
 echo "   $packages"
 
@@ -199,9 +206,9 @@ echo "   datasources inserted: $inserted"
 [ "$inserted" = 4 ] || fail "expected 4 datasources"
 if grep -E '"level":"(error|crit)"' <<<"$logs" >&2; then fail "Grafana logged an error at start"; fi
 started="$(grep '"msg":"Starting Grafana"' <<<"$logs" || true)"
-grep -q '"commit":"3c98af3ba0773ad12a8a54b1faec7dc62d8d6725"' <<<"$started" && grep -q '"version":"12.4.14"' <<<"$started" ||
-  fail "the Grafana that started is not 12.4.14 rebuilt from commit 3c98af3b: $started"
-echo "   Grafana 12.4.14, rebuilt from commit 3c98af3b, started"
+grep -q '"commit":"c1c85d258f7d85a095c7d7321e04ad8c54988789"' <<<"$started" && grep -q '"version":"12.4.17"' <<<"$started" ||
+  fail "the Grafana that started is not 12.4.17 rebuilt from commit c1c85d25: $started"
+echo "   Grafana 12.4.17, rebuilt from commit c1c85d25, started"
 ids="$(docker exec "$name" awk '$1 == "Uid:" || $1 == "Gid:" { print $1, $2 }' /proc/1/status)"
 [ "$ids" = $'Uid: 10001\nGid: 10001' ] || fail "Grafana (PID 1) runs as '$ids', not uid 10001 and gid 10001"
 pid1="$(docker exec "$name" readlink /proc/1/exe)"
