@@ -3333,7 +3333,8 @@ def sign_in_protection() -> list[dict]:
                no_value=NONE),
         series("Breached-password lookups with no answer", APP,
                q(log("auth_breach_corpus_unavailable"), REV, by=("code", "class"), name=alias("code", "class")),
-               "A breached-password lookup that gave auth no answer, so a sign-in or a password set was refused "
+               "A breached-password lookup that gave auth no answer: a password set was refused, or a sign-in went on "
+               "without that check "
                "(`auth_breach_corpus_unavailable`; `auth-breach-corpus-unavailable`), by when (`code`: set or login) "
                "and why (`class`: timeout or read).", bars=True, w=8, h=7, no_value=NONE),
         series("Texted codes refused at a day's ceiling", APP,
